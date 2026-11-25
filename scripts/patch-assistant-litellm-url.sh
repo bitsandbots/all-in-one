@@ -37,7 +37,7 @@ shim)
     EXPECTED_URL="http://172.19.0.1:4200/v1"
     EXPECTED_MODEL="cc-platform"
     EXPECTED_LABEL="cc-platform agent (shim, tier2-chat)"
-    KEY_FILE="/home/coreconduit/.config/cc-shim/keys"
+    KEY_FILE="${NC_SHIM_KEY_FILE:-/home/coreconduit/.config/cc-shim/keys}"
     KEY_VAR=""   # the chat key is read from the registry below, not sourced
     ;;
 litellm)
@@ -53,6 +53,8 @@ litellm)
     ;;
 esac
 NC_CONTAINER="nextcloud-aio-nextcloud"
+RUN_DIR="${NC_RUN_DIR:-/run}"                              # alert markers
+BACKUP_LOCK="${NC_BACKUP_LOCK:-/run/nextcloud-backup.lock}" # held by backup-nextcloud.sh
 
 if [ ! -f "$KEY_FILE" ]; then
     echo "$(date -u '+%Y-%m-%d %H:%M:%S UTC') ERROR: key file $KEY_FILE not found, aborting"
@@ -104,7 +106,7 @@ for u in $ADMIN_USERS; do
     v=$("${OCC[@]}" user:setting "$u" integration_openai api_key --default-value= 2>/dev/null || true)
     [ -n "$v" ] || NOKEY="${NOKEY:+$NOKEY,}$u"
 done
-USERKEY_MARKER=/run/nc-assistant-admin-keys.alerted
+USERKEY_MARKER=$RUN_DIR/nc-assistant-admin-keys.alerted
 if [ -n "$NOKEY" ]; then
     echo "$(date -u '+%Y-%m-%d %H:%M:%S UTC') WARNING: admin user(s) without a personal harness key (chat-only): $NOKEY — run scripts/provision-assistant-user-key.sh <uid>"
     if [ ! -f "$USERKEY_MARKER" ] || [ -n "$(find "$USERKEY_MARKER" -mmin +360 2>/dev/null)" ] || [ "$(cat "$USERKEY_MARKER" 2>/dev/null)" != "$NOKEY" ]; then
@@ -125,8 +127,13 @@ NOWS=""
 for u in $ADMIN_USERS; do
     python3 -B "$(dirname "${BASH_SOURCE[0]}")/nc-agent-workspace.py" "$u" --check >/dev/null 2>&1 || NOWS="${NOWS:+$NOWS,}$u"
 done
-WS_MARKER=/run/nc-assistant-workspaces.alerted
-if [ -n "$NOWS" ]; then
+WS_MARKER=$RUN_DIR/nc-assistant-workspaces.alerted
+# While backup-nextcloud.sh runs (maintenance mode, containers restarting) the check
+# fails for no real reason. Tested *after* the check so a backup that starts mid-check
+# is caught too. The marker is left alone: nothing was learned either way.
+if [ -n "$NOWS" ] && ! flock -n "$BACKUP_LOCK" true; then
+    $QUIET || echo "$(date -u '+%Y-%m-%d %H:%M:%S UTC') SKIP: backup running, ignoring AI Workspace check"
+elif [ -n "$NOWS" ]; then
     echo "$(date -u '+%Y-%m-%d %H:%M:%S UTC') WARNING: no working AI Workspace for admin user(s): $NOWS — run scripts/nc-agent-workspace.py <uid> (and check the cc-agent credential with setup-nc-agent-account.sh)"
     if [ ! -f "$WS_MARKER" ] || [ -n "$(find "$WS_MARKER" -mmin +360 2>/dev/null)" ] || [ "$(cat "$WS_MARKER" 2>/dev/null)" != "$NOWS" ]; then
         nc_alert medium "Nextcloud AI Workspace missing or cc-agent login failing for: $NOWS — the Assistant cannot save files to Nextcloud (run nc-agent-workspace.py <uid>)"
@@ -142,7 +149,7 @@ if [ -n "$ENABLED_APPS" ]; then
     for app in assistant integration_openai; do
         echo "$ENABLED_APPS" | grep -qE "^[[:space:]]+- ${app}:" || MISSING="${MISSING:+$MISSING,}$app"
     done
-    APPS_MARKER=/run/nc-assistant-apps-disabled.alerted
+    APPS_MARKER=$RUN_DIR/nc-assistant-apps-disabled.alerted
     if [ -n "$MISSING" ]; then
         echo "$(date -u '+%Y-%m-%d %H:%M:%S UTC') WARNING: Assistant app(s) not enabled: $MISSING — try: occ app:update <app> && occ app:enable <app>"
         if [ ! -f "$APPS_MARKER" ] || [ -n "$(find "$APPS_MARKER" -mmin +360 2>/dev/null)" ] || [ "$(cat "$APPS_MARKER" 2>/dev/null)" != "$MISSING" ]; then

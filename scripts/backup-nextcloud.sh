@@ -349,7 +349,11 @@ rotate_old_backups() {
     done < <(find "$BACKUP_DIR" -maxdepth 1 -mindepth 1 -type d \
         -mtime "+${BACKUP_RETENTION_DAYS}" -print0 2>/dev/null)
 
-    [[ $removed -eq 0 ]] && info "Nothing to rotate"
+    # An `if`, not `[[ ]] &&`: as the last statement, a false test would be the
+    # function's status and `set -e` would kill the script after a real rotation.
+    if [[ $removed -eq 0 ]]; then
+        info "Nothing to rotate"
+    fi
 }
 
 # ── Emergency cleanup on unexpected exit ──────────────────────────────────────
@@ -375,6 +379,14 @@ echo "Dest      : $BACKUP_PATH"
 echo ""
 
 require_root
+
+# Held until this script exits (the kernel releases it, even on a crash). The Assistant
+# heal script tests it to ignore failures the backup itself causes.
+if [[ "$DRY_RUN" == false ]]; then
+    exec 9>"${NC_BACKUP_LOCK:-/run/nextcloud-backup.lock}"
+    flock -n 9 || die "Another backup is already running"
+fi
+
 check_docker
 check_aio
 
