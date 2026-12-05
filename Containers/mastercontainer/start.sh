@@ -265,6 +265,16 @@ It needs to be a comma-separated list of 'hostname:ip' entries (the ip can also 
 It is set to '$AIO_EXTRA_HOSTS'."
     exit 1
 fi
+for TALK_BITRATE_VARIABLE in TALK_MAX_STREAM_BITRATE TALK_MAX_SCREEN_BITRATE; do
+    TALK_BITRATE="${!TALK_BITRATE_VARIABLE-}"
+    # The test builtin parses decimal integers and rejects signed 64-bit overflow.
+    if [ -n "$TALK_BITRATE" ] && { ! check_if_number "$TALK_BITRATE" || ! [ "$TALK_BITRATE" -gt 0 ]; }; then
+        print_red "You've set $TALK_BITRATE_VARIABLE but not to an allowed value.
+The value must be a positive decimal integer in bits per second (1 to 9223372036854775807), or empty to use the default.
+It is set to '$TALK_BITRATE'."
+        exit 1
+    fi
+done
 if [ -n "$TALK_PORT" ]; then
     if ! check_if_number "$TALK_PORT"; then
         print_red "You provided an Talk port but did not only use numbers.
@@ -439,8 +449,16 @@ export TZ=Etc/UTC
 # Remove unused certs
 rm -vrf /mnt/docker-aio-config/certs
 
-# Remove the php socket as safeguard
-rm -vf /run/php.sock
+# Recreate the php socket directory as safeguard, php-fpm runs as www-data
+rm -vrf /run/php
+install -d -o www-data -g www-data /run/php
+
+# Allow php-fpm (running as www-data) to reopen the container log output, like docker does for non-root images
+for fd in 1 2; do
+    if [ -p "/proc/self/fd/$fd" ] || [ -t "$fd" ]; then
+        chown www-data "/proc/self/fd/$fd"
+    fi
+done
 
 # Fix caddy startup
 if [ -d "/mnt/docker-aio-config/caddy/locks" ]; then

@@ -1,8 +1,5 @@
 # Nextcloud All-in-One
 
-> [!NOTE]
-> Nextcloud AIO is actively looking for contributors. See [the forum post](https://help.nextcloud.com/t/nextcloud-aio-is-looking-for-contributors/205234).
-
 The official Nextcloud installation method. Nextcloud AIO provides easy deployment and maintenance with most features included in this one Nextcloud instance. 
 
 Included are:
@@ -298,6 +295,7 @@ https://your-domain-that-points-to-this-server.tld:8443
     - [How to allow the Nextcloud container to access directories on the host?](#how-to-allow-the-nextcloud-container-to-access-directories-on-the-host)
     - [How to make multiple host directories available inside the Nextcloud container?](#how-to-make-multiple-host-directories-available-inside-the-nextcloud-container)
     - [How to adjust the Talk port?](#how-to-adjust-the-talk-port)
+    - [How to adjust Talk bitrates?](#how-to-adjust-talk-bitrates)
     - [How to adjust the upload limit for Nextcloud?](#how-to-adjust-the-upload-limit-for-nextcloud)
     - [How to adjust the max execution time for Nextcloud?](#how-to-adjust-the-max-execution-time-for-nextcloud)
     - [How to adjust the PHP memory limit for Nextcloud?](#how-to-adjust-the-php-memory-limit-for-nextcloud)
@@ -343,6 +341,7 @@ https://your-domain-that-points-to-this-server.tld:8443
 - [Backup](#backup)
     - [What is getting backed up by AIO's backup solution?](#what-is-getting-backed-up-by-aios-backup-solution)
     - [How to adjust borgs retention policy?](#how-to-adjust-borgs-retention-policy)
+    - [How to back up to an append-only borg repository?](#how-to-back-up-to-an-append-only-borg-repository)
     - [How to migrate from AIO to AIO?](#how-to-migrate-from-aio-to-aio)
     - [Are remote borg backups supported?](#are-remote-borg-backups-supported)
     - [Failure of the backup container in LXC containers](#failure-of-the-backup-container-in-lxc-containers)
@@ -424,7 +423,8 @@ For a reverse proxy example guide for Tailscale, see this guide by [@Perseus333]
 
 1. Open the AIO interface and expand the **"Don't have a domain? Get a free one from deSEC"** section on the domain-entry page.
 2. Enter your email address and, optionally, a desired subdomain slug (the part before `.dedyn.io`). Leave the slug blank for a random one.
-3. Click **Register free domain via deSEC**. AIO will create a deSEC account, register the subdomain and store the credentials in its configuration.
+3. Click **Register free domain via deSEC**. AIO requests a deSEC account together with the subdomain; if the name is not available you are told right away and can pick another one.
+4. deSEC emails you a verification link. Clicking it activates the account and creates the subdomain. Then click **I have verified my email – finish setup** in AIO, which stores the credentials in its configuration.
 
 After successful registration:
 - AIO sets the registered `*.dedyn.io` domain as the Nextcloud domain automatically.
@@ -662,6 +662,13 @@ Be aware though that these locations will not be covered by the built-in backup 
 
 ### How to adjust the Talk port?
 By default will the talk container use port `3478/UDP` and `3478/TCP` for connections. This should be set to something higher than 1024! You can adjust the port by adding e.g. `--env TALK_PORT=3478` to the docker run command of the mastercontainer (but before the last line `ghcr.io/nextcloud-releases/all-in-one:latest`! If it was started already, you will need to stop the mastercontainer, remove it (no data will be lost) and recreate it using the docker run command that you initially used) and adjusting the port to your desired value. Best is to use a port over 1024, so e.g. 3479 to not run into this: https://github.com/nextcloud/all-in-one/discussions/2517
+
+### How to adjust Talk bitrates?
+By default, the Talk container uses a maximum bitrate of `1048576` bits per second per publishing media stream and `2097152` bits per second per screensharing stream. You can adjust these by adding e.g. `--env TALK_MAX_STREAM_BITRATE=4194304 --env TALK_MAX_SCREEN_BITRATE=8388608` to the docker run command of the mastercontainer (but before the last line `ghcr.io/nextcloud-releases/all-in-one:latest`!) and adjusting the values to your needs. You can also set only one of the two variables. These are maximum values and do not enforce a fixed resolution or actual bandwidth usage.
+
+Allowed values are positive decimal integers between `1` and `9223372036854775807`, without spaces or units like `4M`. Using an invalid value will not allow the mastercontainer to start correctly. The values are saved in the mastercontainer's configuration, just like `TALK_PORT`. Leaving a variable unset will use the saved value or the default if no value is saved. Leaving it empty will use the Talk image's default for that setting. Setting it to `0` is not allowed and does not mean unlimited. The values are only passed to the Talk container and do not enable Talk if it is disabled in the AIO interface.
+
+If the mastercontainer was started already, you will need to stop it, remove it and recreate it using the docker run command that you initially used, with the adjusted values. Afterwards stop and start the containers from the AIO interface so that the Talk container gets recreated with the new values. Please keep the existing volumes and do this when no calls are active. Simply running `docker restart` will not apply changed environment values. To restore a default, set the corresponding variable to an empty string, e.g. `--env TALK_MAX_STREAM_BITRATE=`, and recreate the containers as described above. Removing the variable alone will keep using its saved value.
 
 ### How to adjust the upload limit for Nextcloud?
 By default, not-chunked uploads to Nextcloud are limited to a max of 1G (the webinterface, also for public uploads, and the mobile/desktop clients can upload much bigger files, since chunking is used in that case). You can adjust the upload limit by providing `--env NEXTCLOUD_UPLOAD_LIMIT=1G` to the docker run command of the mastercontainer (but before the last line `ghcr.io/nextcloud-releases/all-in-one:latest`! If it was started already, you will need to stop the mastercontainer, remove it (no data will be lost) and recreate it using the docker run command that you initially used) and customize the value to your fitting. It must start with a number and end with `G` e.g. `1G`.
@@ -1054,6 +1061,9 @@ Backed up will get all important data of your Nextcloud AIO instance required to
 
 ### How to adjust borgs retention policy?
 The built-in borg-based backup solution has by default a retention policy of `--keep-within=7d --keep-weekly=4 --keep-monthly=6`. See https://borgbackup.readthedocs.io/en/stable/usage/prune.html for what these values mean. You can adjust the retention policy by providing `--env BORG_RETENTION_POLICY="--keep-within=7d --keep-weekly=4 --keep-monthly=6"` to the docker run command of the mastercontainer (but before the last line `ghcr.io/nextcloud-releases/all-in-one:latest`! If it was started already, you will need to stop the mastercontainer, remove it (no data will be lost) and recreate it using the docker run command that you initially used) and customize the value to your fitting. ⚠️ Please make sure that this value is valid, otherwise backup pruning will bug out! Also, don't include the `-a` or `--glob-archives` option, since AIO already provides it and you can't override it. See https://github.com/nextcloud/all-in-one/pull/7616
+
+### How to back up to an append-only borg repository?
+If the borg repository is append-only (see https://borgbackup.readthedocs.io/en/stable/usage/notes.html#append-only-mode-forbid-compaction), `borg prune` and `borg compact` fail. You can skip both by providing `--env BORG_APPEND_ONLY=true` to the docker run command of the mastercontainer (but before the last line `ghcr.io/nextcloud-releases/all-in-one:latest`! If it was started already, you will need to stop the mastercontainer, remove it (no data will be lost) and recreate it using the docker run command that you initially used). The retention policy is not applied while it is active, so you need to prune and compact the repository yourself on the borg server, for example with a separate SSH key that is not restricted to append-only.
 
 ### How to migrate from AIO to AIO?
 If you have the borg backup feature enabled, you can copy it over to the new host and restore from the backup. This guide assumes the new installation data dir will be on `/mnt/datadir`, you can adjust the steps if it's elsewhere.

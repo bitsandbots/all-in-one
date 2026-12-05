@@ -3,10 +3,13 @@ This container bundles [Authelia](https://www.authelia.com/), a single sign-on p
 
 Logging in with the normal Nextcloud accounts (e.g. `admin`) keeps working.
 
+> [!WARNING]
+> Authelia connects to lldap with the lldap `admin` account. If the Authelia container gets compromised, the attacker controls all users in lldap.
+
 ### Requirements
 - **lldap community container:** Authelia uses [lldap](https://github.com/nextcloud/all-in-one/tree/main/community-containers/lldap) to manage its users, so you need to enable both containers. Authelia waits until lldap is available.
 - **Reverse proxy:** Authelia needs its own subdomain, which must be `auth.$NC_DOMAIN`. So if Nextcloud uses `your-domain.com`, Authelia uses `auth.your-domain.com`. The easiest way is the [Caddy community container](https://github.com/nextcloud/all-in-one/tree/main/community-containers/caddy), which sets this up automatically. If you use your own reverse proxy (see [reverse-proxy.md](https://github.com/nextcloud/all-in-one/blob/main/reverse-proxy.md)), point `auth.$NC_DOMAIN` to port `9091`, serve it via https and send the `X-Forwarded-Proto` and `X-Forwarded-Host` headers.
-- **Reachability:** The Nextcloud container must be able to reach `https://auth.$NC_DOMAIN` itself, since Nextcloud fetches the login configuration and tokens from there.
+- **Reachability:** The Nextcloud container must be able to reach `https://auth.$NC_DOMAIN` itself, since Nextcloud fetches the login configuration and tokens from there. It may resolve to a local or private IP address (e.g. via split DNS or hairpin NAT): AIO sets the `httpclient.allowlocal` option of user_oidc, which allows only user_oidc to connect to local addresses, without enabling `allow_local_remote_servers` for the rest of Nextcloud.
 
 For security reasons, port `9091` is only published on `127.0.0.1` of the host. Your reverse proxy therefore needs to run on the same host or inside the AIO docker network (as the Caddy community container does). Reverse proxies on a different host are not supported.
 
