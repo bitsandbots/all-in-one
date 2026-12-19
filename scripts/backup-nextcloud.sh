@@ -48,7 +48,7 @@ done
 
 # ── Configuration ─────────────────────────────────────────────────────────────
 : "${NC_DATA_DIR:=/mnt/ncdata}"
-: "${BACKUP_DIR:=/mnt/backup/nextcloud}"
+: "${BACKUP_DIR:=/mnt/backup-usb/nextcloud}"
 : "${BACKUP_RETENTION_DAYS:=7}"
 : "${SKIP_DATA:=false}"
 # Optional: refuse to run unless this path is a mounted filesystem (stops a

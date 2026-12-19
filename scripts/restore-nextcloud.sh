@@ -7,9 +7,9 @@
 #   sudo bash restore-nextcloud.sh <backup-timestamp-dir>
 #
 #   Examples:
-#     sudo bash restore-nextcloud.sh /mnt/backup/nextcloud/20260613_143022
-#     sudo bash restore-nextcloud.sh /mnt/backup/nextcloud/20260613_143022 --skip-data
-#     sudo bash restore-nextcloud.sh /mnt/backup/nextcloud/20260613_143022 --dry-run
+#     sudo bash restore-nextcloud.sh /mnt/backup-usb/nextcloud/20260613_143022
+#     sudo bash restore-nextcloud.sh /mnt/backup-usb/nextcloud/20260613_143022 --skip-data
+#     sudo bash restore-nextcloud.sh /mnt/backup-usb/nextcloud/20260613_143022 --dry-run
 #
 # What it restores:
 #   1. AIO mastercontainer Docker volume  (aio_mastercontainer_volume_*.tar.gz)
@@ -50,7 +50,7 @@ usage() {
     echo "Usage: sudo $0 <backup-dir> [--skip-data] [--dry-run]"
     echo ""
     echo "  <backup-dir>   Path to a timestamped backup directory produced by"
-    echo "                 backup-nextcloud.sh (e.g. /mnt/backup/nextcloud/20260613_143022)"
+    echo "                 backup-nextcloud.sh (e.g. /mnt/backup-usb/nextcloud/20260613_143022)"
     echo "  --skip-data    Do not restore the data directory (faster; preserves current files)"
     echo "  --dry-run      Show what would happen without making any changes"
     exit 0
