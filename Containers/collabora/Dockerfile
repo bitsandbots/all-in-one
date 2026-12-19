@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:latest
 # From a file located probably somewhere here: https://github.com/CollaboraOnline/online/blob/master/docker/from-packages/Dockerfile
-FROM collabora/code:26.04.6.2.1
+FROM collabora/code:26.04.7.1.1
 
 # The base image ships no shell anymore, so no start.sh wrapper can be used here.
 # ENTRYPOINT, USER and HEALTHCHECK are inherited from it on purpose.
@@ -8,6 +8,7 @@ FROM collabora/code:26.04.6.2.1
 LABEL com.centurylinklabs.watchtower.enable="false" \
     wud.watch="false" \
     dockhand.update="false" \
+    dev.dozzle.update="check" \
     org.opencontainers.image.title="Collabora for Nextcloud AIO" \
     org.opencontainers.image.description="Collabora CODE document editor for Nextcloud All-in-One" \
     org.opencontainers.image.url="https://github.com/nextcloud/all-in-one" \

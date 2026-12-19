@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createPrivateKey, sign } from 'node:crypto'
 import { request } from 'node:http'
 import { logInToContainersPage } from './helpers.js';
@@ -53,6 +53,13 @@ test('Initial setup', async ({ page: setupPage, browser }) => {
   await expect(containersPage.getByRole('main')).toContainText('Containers are currently starting.', { timeout: 5 * 60 * 1000 });
   await expect(containersPage.getByRole('link', { name: 'Open your Nextcloud ↗' })).toBeVisible({ timeout: 3 * 60 * 1000 });
   await expect(containersPage.getByRole('link', { name: 'Open your Nextcloud ↗' })).toHaveAttribute('href', 'https://example.com');
+
+  // AIO updates its containers itself, so Dozzle may only report available updates for them
+  const aioContainers = await getFromDockerApi('/containers/json?filters=' + encodeURIComponent(JSON.stringify({ label: ['com.docker.compose.project=nextcloud-aio'] })));
+  expect(aioContainers.length).toBeGreaterThan(0);
+  for (const container of aioContainers) {
+    expect(container.Labels['dev.dozzle.update'], container.Names[0]).toBe('check');
+  }
 
   // While Nextcloud is running, the direct login is blocked...
   const blockedPage = await (await browser.newContext()).newPage();
@@ -201,6 +208,11 @@ test('Log in via token-unblocked login form', async ({ page: containersPage, bro
   await expect(containersPage.locator('body')).toContainText('The direct login is blocked since Nextcloud is running.');
   await expect(containersPage.locator('#master-password')).toHaveCount(0);
 
+  // After a login, the session deduplicator deletes all other sessions within a few seconds, including ones created in the meantime.
+  // The logged-out session of containersPage disappearing shows when that happened.
+  const staleSessionFile = await getSessionFile(containersPage);
+  expect(existsSync(staleSessionFile)).toBe(true);
+
   // Starting the containers generates a new token, so read it only now
   const { AIO_TOKEN } = readConfig();
   const tokenPage = await (await browser.newContext()).newPage();
@@ -212,6 +224,9 @@ test('Log in via token-unblocked login form', async ({ page: containersPage, bro
   await tokenPage.getByRole('button', { name: 'Log in' }).click();
   await tokenPage.waitForURL('./containers');
   await expect(tokenPage.getByRole('link', { name: 'Open your Nextcloud ↗' })).toBeVisible();
+
+  // Wait for the session deduplicator, so it does not delete the session of signaturePage
+  await expect.poll(() => existsSync(staleSessionFile), { timeout: 10_000 }).toBe(false);
 
   // A signature made with the private key that was handed to the Nextcloud container unblocks the login form
   const signaturePage = await (await browser.newContext()).newPage();
@@ -237,16 +252,25 @@ test('Log in via token-unblocked login form', async ({ page: containersPage, bro
   await expect(preferredPage.locator('#master-password')).toHaveCount(0);
 });
 
-// The private key only lives in the environment of the Nextcloud container, so read it via the Docker API.
-async function getUnblockLoginPrivateKey() {
+async function getFromDockerApi(path) {
   const body = await new Promise((resolve, reject) => {
-    request({ socketPath: '/var/run/docker.sock', path: '/containers/nextcloud-aio-nextcloud/json' }, res => {
+    request({ socketPath: '/var/run/docker.sock', path }, res => {
       let data = '';
       res.on('data', chunk => data += chunk);
       res.on('end', () => resolve(data));
     }).on('error', reject).end();
   });
-  const env = JSON.parse(body).Config.Env;
+  return JSON.parse(body);
+}
+
+async function getSessionFile(page) {
+  const { value } = (await page.context().cookies()).find(cookie => cookie.name === '__Host-Http-PHPSESSID');
+  return `/mnt/docker-aio-config/session/sess_${value}`;
+}
+
+// The private key only lives in the environment of the Nextcloud container, so read it via the Docker API.
+async function getUnblockLoginPrivateKey() {
+  const env = (await getFromDockerApi('/containers/nextcloud-aio-nextcloud/json')).Config.Env;
   return env.find(e => e.startsWith('AIO_UNBLOCK_LOGIN_PRIVATE_KEY=')).split('=')[1];
 }
 

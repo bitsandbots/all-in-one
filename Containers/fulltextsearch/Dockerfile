@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:latest
 # Probably from here https://github.com/elastic/dockerfiles/blob/9.3/elasticsearch/Dockerfile
-FROM elasticsearch:9.5.7
+FROM elasticsearch:9.6.0
 
 USER root:root
 
@@ -21,6 +21,7 @@ HEALTHCHECK --interval=10s --timeout=5s --start-period=1m --retries=5 CMD ["/hea
 LABEL com.centurylinklabs.watchtower.enable="false" \
     wud.watch="false" \
     dockhand.update="false" \
+    dev.dozzle.update="check" \
     org.opencontainers.image.title="Full Text Search for Nextcloud AIO" \
     org.opencontainers.image.description="Elasticsearch-based full-text search for Nextcloud All-in-One" \
     org.opencontainers.image.url="https://github.com/nextcloud/all-in-one" \

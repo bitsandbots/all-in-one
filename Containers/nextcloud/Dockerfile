@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:latest
-FROM php:8.4-fpm-alpine3.24
+FROM php:8.4-fpm-alpine3.25
 
 ARG IGBINARY_VERSION=3.2.16
 ARG IGBINARY_SHA256=941f1cf2ccbecdc1c221dbfae9213439d334be5d490a2f3da2be31e8a00b0cdb
@@ -19,11 +19,15 @@ ARG SMBCLIENT_SHA256=042465bdde187eb32d4233402f88368426d76c84ab1d076701b6592d6b5
 ENV PHP_MEMORY_LIMIT=512M
 ENV PHP_UPLOAD_LIMIT=1G
 ENV PHP_MAX_TIME=3600
+# Sync this with max db connections and MaxRequestWorkers
+# We don't actually expect so many children but don't want to limit it artificially because people will report issues otherwise.
+# Also children will usually be terminated again after the process is done due to the ondemand setting
+ENV PHP_MAX_CHILDREN=5000
 ENV SOURCE_LOCATION=/usr/src/nextcloud
 ENV REDIS_DB_INDEX=0
 
 # AIO settings start # Do not remove or change this line!
-ENV NEXTCLOUD_VERSION=35.0.3
+ENV NEXTCLOUD_VERSION=35.0.4
 # Required to stop hadolint from complaining about potentially sensitive data in an environment variable. 
 # It might be a good idea to reconsider using and env var for this at one point,
 # but the actual value here is just a dummy and not relevant, so we silence the warning for now.
@@ -185,8 +189,8 @@ RUN set -ex; \
         echo 'session.save_path = "tcp://${REDIS_HOST}:${REDIS_PORT}?database=${REDIS_DB_INDEX}${REDIS_USER_AUTH}&auth[]=${REDIS_HOST_PASSWORD}&timeout=3.0&read_timeout=10.0"'; \
         echo 'redis.session.locking_enabled = 1'; \
         echo 'redis.session.lock_retries = -1'; \
-        echo '; 100ms in microseconds - prevents timeout on long requests such as large file uploads'; \
-        echo 'redis.session.lock_wait_time = 100000'; \
+        echo '; 10ms in microseconds - polling interval while waiting for a session lock'; \
+        echo 'redis.session.lock_wait_time = 10000'; \
         echo '; prevents stale locks from crashed workers (seconds)'; \
         echo 'redis.session.lock_expire = 60'; \
         echo 'session.gc_maxlifetime = 86400'; \
@@ -283,10 +287,7 @@ RUN set -ex; \
     \
     grep -q '^pm = dynamic' /usr/local/etc/php-fpm.d/www.conf; \
     sed -i 's/^pm = dynamic/pm = ondemand/' /usr/local/etc/php-fpm.d/www.conf; \
-# Sync this with max db connections and MaxRequestWorkers
-# We don't actually expect so many children but don't want to limit it artificially because people will report issues otherwise.
-# Also children will usually be terminated again after the process is done due to the ondemand setting
-    sed -i 's/^pm.max_children =.*/pm.max_children = 5000/' /usr/local/etc/php-fpm.d/www.conf; \
+    sed -i "s/^pm.max_children =.*/pm.max_children = \${PHP_MAX_CHILDREN}/" /usr/local/etc/php-fpm.d/www.conf; \
 # php-fpm runs as www-data via dinit, so the user and group directives are ignored and only log notices
     grep -q '^user = www-data' /usr/local/etc/php-fpm.d/www.conf; \
     grep -q '^group = www-data' /usr/local/etc/php-fpm.d/www.conf; \
@@ -331,6 +332,7 @@ HEALTHCHECK CMD ["/healthcheck.sh"]
 LABEL com.centurylinklabs.watchtower.enable="false" \
     wud.watch="false" \
     dockhand.update="false" \
+    dev.dozzle.update="check" \
     org.opencontainers.image.title="Nextcloud for Nextcloud AIO" \
     org.opencontainers.image.description="Nextcloud server with all required PHP extensions for Nextcloud All-in-One" \
     org.opencontainers.image.url="https://github.com/nextcloud/all-in-one" \
